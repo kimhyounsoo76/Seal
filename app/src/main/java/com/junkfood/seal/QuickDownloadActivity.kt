@@ -35,6 +35,7 @@ import com.junkfood.seal.util.matchUrlFromSharedText
 import com.junkfood.seal.util.setLanguage
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import org.koin.android.ext.android.get
 import org.koin.androidx.viewmodel.ext.android.getViewModel
 
 private const val TAG = "QuickDownloadActivity"
@@ -80,9 +81,32 @@ class QuickDownloadActivity : ComponentActivity() {
 
         if (sharedUrlCached.isEmpty()) {
             finish()
+            return
         }
 
         App.startService()
+
+        // 다른 앱(방송 도우미)이 영상/음원을 정해서 보낸 경우: 창(오버레이)을 만들지 않고 곧바로 받기 목록에 넣고 닫음
+        // — 여러 곡을 연달아 보낼 때 창을 매번 띄우면 휴대폰이 버벅이거나 멈출 수 있어서
+        val earlyMode = intent.getStringExtra(EXTRA_MODE)
+        if (earlyMode != null && !com.tencent.mmkv.MMKV.defaultMMKV().decodeBool(ASK_FORMAT_KEY, false)) {
+            val audio = earlyMode == MODE_AUDIO
+            val prefs =
+                DownloadUtil.DownloadPreferences.createFromPreferences()
+                    .copy(extractAudio = audio, subFolder = intent.getStringExtra(EXTRA_SUBDIR) ?: "")
+            val task = com.junkfood.seal.download.Task(url = sharedUrlCached, preferences = prefs)
+            SessionTasks.add(task.id)
+            get<com.junkfood.seal.download.DownloaderV2>().enqueue(task)
+            android.widget.Toast.makeText(
+                    this,
+                    if (audio) "음원 받기 목록에 넣었어요" else "영상 받기 목록에 넣었어요",
+                    android.widget.Toast.LENGTH_SHORT,
+                )
+                .show()
+            finish()
+            overridePendingTransition(0, 0)
+            return
+        }
 
         enableEdgeToEdge()
 
