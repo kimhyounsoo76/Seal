@@ -44,6 +44,8 @@ class QuickDownloadActivity : ComponentActivity() {
         const val EXTRA_MODE = "ytget_mode"
         const val MODE_VIDEO = "video"
         const val MODE_AUDIO = "audio"
+        // 다른 앱(방송 도우미)이 저장할 하위 폴더를 정해 보낼 때 쓰는 이름
+        const val EXTRA_SUBDIR = "ytget_subdir"
         // 검색 화면 전용: 받기 전에 화질 목록을 띄울지 (처음엔 꺼짐)
         const val ASK_FORMAT_KEY = "ytget_ask_format"
     }
@@ -140,7 +142,9 @@ class QuickDownloadActivity : ComponentActivity() {
         val mode = intent.getStringExtra(EXTRA_MODE)
         if (mode != null) {
             val audio = mode == MODE_AUDIO
-            val prefs = DownloadUtil.DownloadPreferences.createFromPreferences().copy(extractAudio = audio)
+            val prefs =
+                DownloadUtil.DownloadPreferences.createFromPreferences()
+                    .copy(extractAudio = audio, subFolder = intent.getStringExtra(EXTRA_SUBDIR) ?: "")
             if (com.tencent.mmkv.MMKV.defaultMMKV().decodeBool(ASK_FORMAT_KEY, false)) {
                 // '받기 전에 형식 직접 고르기'를 켠 경우에만 화질 목록을 띄운다
                 viewModel.postAction(Action.ShowSheet(listOf(sharedUrlCached)))

@@ -241,6 +241,8 @@ object DownloadUtil {
         val forceIpv4: Boolean,
         val mergeAudioStream: Boolean,
         val mergeToMkv: Boolean,
+        // 방송 도우미 등 다른 앱이 정해 준 하위 폴더 (예: 방송음원/2026-12-08/가요). 비어 있으면 평소대로
+        val subFolder: String = "",
     ) {
         companion object {
             val EMPTY =
@@ -765,6 +767,7 @@ object DownloadUtil {
                     if (subdirectoryExtractor) {
                         pathBuilder.append("/${videoInfo.extractorKey}")
                     }
+                    safeSubFolder(subFolder)?.let { pathBuilder.append("/").append(it) }
 
                     if (sdcard) {
                         addOption("-P", context.getSdcardTempDir(videoInfo.id).absolutePath)
@@ -1017,4 +1020,15 @@ object DownloadUtil {
             return res
         }
     }
+}
+
+/** 다른 앱이 보낸 하위 폴더 이름을 안전하게 다듬음 — 위로 올라가기(..)·특수문자 막기, 3단계까지 */
+fun safeSubFolder(raw: String?): String? {
+    if (raw.isNullOrBlank()) return null
+    val parts =
+        raw.split('/', '\\')
+            .map { it.trim().replace(Regex("[^\\p{L}\\p{N} ._()\\-]"), "_") }
+            .filter { it.isNotEmpty() && it != "." && it != ".." }
+            .take(3)
+    return parts.joinToString("/").ifEmpty { null }
 }
