@@ -107,6 +107,23 @@ class DownloaderV2Impl(private val appContext: Context) : DownloaderV2, KoinComp
                 .collect { if (it > 0) App.startService() else App.stopService() }
         }
 
+        // 받기 현황을 상단 알림에 숫자로 보여 주고, 다 끝나면 한 번 알림
+        scope.launch(Dispatchers.Default) {
+            var wasActive = false
+            snapshotFlow
+                .map { DownloadSummary.of(it.values) }
+                .distinctUntilChanged()
+                .collect { sum ->
+                    if (sum.active > 0) {
+                        NotificationUtil.updateServiceSummary(sum.text())
+                        wasActive = true
+                    } else if (wasActive) {
+                        wasActive = false
+                        NotificationUtil.notifyAllDone(sum.text())
+                    }
+                }
+        }
+
         scope.launch(Dispatchers.IO) {
             // don't write before we read
             enqueueFromBackup()
@@ -449,5 +466,37 @@ class DownloaderV2Impl(private val appContext: Context) : DownloaderV2, KoinComp
                     }
             }
             .also { downloadState = Running(job = it, taskId = id) }
+    }
+}
+
+/** 받기 현황 숫자 */
+data class DownloadSummary(val running: Int, val waiting: Int, val done: Int, val failed: Int) {
+    val active get() = running + waiting
+
+    fun text(): String =
+        buildString {
+            append("받는 중 $running")
+            if (waiting > 0) append(" · 기다림 $waiting")
+            append(" · 완료 $done")
+            if (failed > 0) append(" · 실패 $failed")
+        }
+
+    companion object {
+        fun of(states: Collection<Task.State>): DownloadSummary {
+            var r = 0
+            var w = 0
+            var d = 0
+            var f = 0
+            states.forEach {
+                when (it.downloadState) {
+                    is Running -> r++
+                    is FetchingInfo, Idle, ReadyWithInfo -> w++
+                    is Completed -> d++
+                    is Error -> f++
+                    else -> {}
+                }
+            }
+            return DownloadSummary(r, w, d, f)
+        }
     }
 }

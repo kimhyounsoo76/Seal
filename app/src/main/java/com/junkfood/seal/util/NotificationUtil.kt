@@ -158,6 +158,33 @@ object NotificationUtil {
         return serviceNotification
     }
 
+    /** 받기 현황(받는 중·기다림·완료·실패)을 상단 알림에 보여 줌 */
+    fun updateServiceSummary(text: String) {
+        if (!::serviceNotification.isInitialized) return
+        runCatching {
+            serviceNotification =
+                NotificationCompat.Builder(context, serviceNotification)
+                    .setContentTitle(text)
+                    .setOnlyAlertOnce(true)
+                    .build()
+            notificationManager.notify(SERVICE_NOTIFICATION_ID, serviceNotification)
+        }
+    }
+
+    /** 모두 끝났을 때 한 번 알림 */
+    fun notifyAllDone(text: String) {
+        runCatching {
+            val n =
+                NotificationCompat.Builder(context, CHANNEL_ID)
+                    .setSmallIcon(R.drawable.ic_stat_seal)
+                    .setContentTitle("받기 끝")
+                    .setContentText(text)
+                    .setAutoCancel(true)
+                    .build()
+            notificationManager.notify(SERVICE_NOTIFICATION_ID + 1, n)
+        }
+    }
+
     fun updateServiceNotificationForPlaylist(index: Int, itemCount: Int) {
         serviceNotification =
             NotificationCompat.Builder(context, serviceNotification)

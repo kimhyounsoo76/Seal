@@ -114,7 +114,48 @@ fun DownloadingPanel(modifier: Modifier = Modifier, downloader: DownloaderV2 = k
             .sortedByDescending { it.key.timeCreated }
     if (shown.isEmpty()) return
 
+    val sum = com.junkfood.seal.download.DownloadSummary.of(shown.map { it.value })
+    val total = shown.size
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        // 한눈에 보는 현황: 받는 중 · 기다림 · 완료 · 실패
+        Column(
+            modifier =
+                Modifier.fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(MaterialTheme.colorScheme.primaryContainer)
+                    .padding(horizontal = 14.dp, vertical = 12.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "완료 ${sum.done} / 전체 $total",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.weight(1f),
+                )
+                if (sum.done + sum.failed > 0) {
+                    TextButton(
+                        onClick = {
+                            shown.forEach { (t, st) ->
+                                if (st.downloadState is Task.DownloadState.Completed) SessionTasks.remove(t.id)
+                            }
+                        }
+                    ) {
+                        Text("완료 지우기")
+                    }
+                }
+            }
+            Text(
+                sum.text(),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onPrimaryContainer,
+            )
+            if (total > 0) {
+                LinearProgressIndicator(
+                    progress = { (sum.done + sum.failed).toFloat() / total },
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp).height(6.dp),
+                )
+            }
+        }
         shown.forEach { (task, state) -> TaskRow(task, state, downloader) }
     }
 }
