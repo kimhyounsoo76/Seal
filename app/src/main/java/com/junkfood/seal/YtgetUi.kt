@@ -30,11 +30,12 @@ import androidx.compose.ui.unit.dp
 import com.junkfood.seal.download.DownloaderV2
 import com.junkfood.seal.download.Task
 import com.junkfood.seal.util.FileUtil
+import com.junkfood.seal.util.PreferenceUtil.getBoolean
 import com.tencent.mmkv.MMKV
 import org.koin.compose.koinInject
 
 /** 앱 화면 안에 보이는 버전. 파일 이름의 버전과 같게 맞춘다 */
-const val YTGET_VERSION = "1.0"
+const val YTGET_VERSION = "1.1"
 
 /** 이번에 앱을 켠 뒤 검색 화면·공유로 시작한 받기 (첫 화면 '받는 중'에 보여 줄 것) */
 object SessionTasks {
@@ -79,8 +80,15 @@ fun friendlyError(raw: String?): String {
         m.contains("Sign in to confirm", true) || m.contains("not a bot", true) ->
             "유튜브가 로봇인지 확인하려고 막았어요. 와이파이를 바꾸거나 잠시 뒤에 다시 해 보세요"
         m.contains("Private video", true) -> "비공개 영상이라 받을 수 없어요"
-        m.contains("age", true) && m.contains("confirm", true) ->
-            "나이 제한 영상이라 받을 수 없어요"
+        m.contains("age-restricted", true) || m.contains("confirm your age", true) ||
+            m.contains("age restricted", true) || m.contains("inappropriate for some users", true) ->
+            "나이 제한 영상이에요. 쿠키 로그인(성인 인증된 계정)을 한 뒤 새로 받아 보세요"
+        m.contains("accessible in your browser without being logged-in", true) ||
+            m.contains("login required", true) || m.contains("requires authentication", true) ||
+            m.contains("--cookies", true) ->
+            "로그인해야 볼 수 있는 영상이에요. 쿠키 로그인을 한 뒤 ✕로 지우고 새로 받아 보세요"
+        m.contains("No video found", true) ->
+            "로그인은 됐지만 영상을 찾지 못했어요. '원문'을 눌러 복사해 보내 주세요"
         m.contains("Video unavailable", true) || m.contains("not available", true) ->
             "볼 수 없는 영상이에요. 삭제됐거나 우리나라에서 막힌 영상일 수 있어요"
         m.contains("Requested format is not available", true) ->
@@ -214,7 +222,19 @@ private fun TaskRow(task: Task, state: Task.State, downloader: DownloaderV2) {
                     TextButton(onClick = { SessionTasks.remove(task.id) }) { Text("✕") }
                 }
                 is Task.DownloadState.Restartable -> {
-                    FilledTonalButton(onClick = { downloader.restart(task) }) { Text("다시") }
+                    if (ds is Task.DownloadState.Error) {
+                        val clip = androidx.compose.ui.platform.LocalClipboardManager.current
+                        val ctx = androidx.compose.ui.platform.LocalContext.current
+                        TextButton(onClick = {
+                            clip.setText(
+                                androidx.compose.ui.text.AnnotatedString(
+                                    "영상 찾아받기 v$YTGET_VERSION\n${task.url}\n${ds.throwable.message.orEmpty()}"
+                                )
+                            )
+                            android.widget.Toast.makeText(ctx, "오류 원문을 복사했어요", android.widget.Toast.LENGTH_SHORT).show()
+                        }) { Text("원문") }
+                    }
+                    FilledTonalButton(onClick = { retryWithCurrentSettings(task, downloader) }) { Text("다시") }
                     TextButton(onClick = { SessionTasks.remove(task.id); downloader.remove(task) }) {
                         Text("✕")
                     }
@@ -275,4 +295,18 @@ fun ShareChoiceDialog(
         confirmButton = {},
         dismissButton = { TextButton(onClick = onDismiss) { Text("닫기") } },
     )
+}
+
+/** '다시'는 처음 설정이 아니라 지금 설정(쿠키 켬/끔 등)으로 다시 받는다 */
+private fun retryWithCurrentSettings(task: Task, downloader: DownloaderV2) {
+    val newPrefs = task.preferences.copy(cookies = com.junkfood.seal.util.COOKIES.getBoolean())
+    if (newPrefs == task.preferences) {
+        downloader.restart(task)
+        return
+    }
+    downloader.remove(task)
+    SessionTasks.remove(task.id)
+    val t = Task(url = task.url, type = task.type, preferences = newPrefs)
+    SessionTasks.add(t.id)
+    downloader.enqueue(t)
 }
